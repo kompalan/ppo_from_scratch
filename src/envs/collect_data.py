@@ -16,7 +16,7 @@ def collect_target_values(rewards: torch.Tensor, gamma=0.99) -> torch.Tensor:
     return returns.reshape_as(rewards)
     
 def collect_advantages(rewards: torch.Tensor, predicted_values: torch.Tensor, gamma: float=0.99, lmbda: float=1.0) -> torch.Tensor:
-    print(predicted_values)
+    # print(predicted_values)
     _, T, _ = rewards.shape
     advantages = torch.zeros_like(rewards)
     
@@ -74,7 +74,6 @@ def collect_rollouts(
     rewards = []
     terminated = []
     
-
     state, info = envs.reset(seed=12701)
 
     for _ in range(n_timesteps):

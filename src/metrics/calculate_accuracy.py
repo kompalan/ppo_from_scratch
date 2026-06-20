@@ -7,11 +7,10 @@ def clipped_surrogate_objective(
     advantages: torch.Tensor, 
     epsilon:    float = 0.01
 ) -> torch.Tensor:
-    
     difference = policy_new - policy_old
     r = difference.exp()
     cpi = difference * advantages
-    cpi_clipped = torch.clamp(cpi, 1-epsilon, 1+epsilon)
+    cpi_clipped = torch.clamp(r, 1-epsilon, 1+epsilon) * advantages
     clipped = torch.minimum(cpi, cpi_clipped)
     
     return clipped.mean()
@@ -50,5 +49,5 @@ def combined_loss(
     L_ENTROPY: torch.Tensor = entropy_bonus(
         policy_new=policy_new
     )
-    
-    return L_CLIP + L_MSE + L_ENTROPY
+
+    return (L_CLIP + L_MSE + L_ENTROPY).reshape(1)
