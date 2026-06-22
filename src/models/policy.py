@@ -10,9 +10,9 @@ class Policy(nn.Module):
         
         self.policy = nn.Sequential(
             nn.Linear(state_dim, hidden_dim),
-            nn.ReLU(),
+            nn.GELU(),
             nn.Linear(hidden_dim, hidden_dim),
-            nn.ReLU(),
+            nn.GELU(),
             nn.Linear(hidden_dim, action_dim),
             nn.Softmax(-1)
         )

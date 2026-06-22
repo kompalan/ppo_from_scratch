@@ -9,7 +9,7 @@ class ValueEstimator(nn.Module):
         
         self.value_predictor = nn.Sequential(
             nn.Linear(state_dim, hidden_dim),
-            nn.ReLU(),
+            nn.GELU(),
             nn.Linear(hidden_dim, 1)
         )
         

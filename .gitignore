@@ -10,3 +10,9 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Secrets
+.env
+
+# WandB
+wandb/

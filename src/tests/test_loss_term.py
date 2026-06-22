@@ -26,9 +26,12 @@ def test_loss_shape():
     value = ValueEstimator(STATE_DIM)
     _, actions, _, predicted_values, target_values, advantages = collect_rollouts(envs, policy, value)
     
-    loss = combined_loss(policy_new=actions, policy_old=actions, predicted_values=predicted_values, target_values=target_values, advantages=advantages)
+    clip_loss, mse_loss, entropy_loss = combined_loss(policy_new=actions, policy_old=actions, predicted_values=predicted_values, target_values=target_values, advantages=advantages)
     
-    print(loss.shape)
-    assert loss.shape == (1,)
+    print(clip_loss)
+    print(clip_loss.shape)
+    assert clip_loss.shape == (1,)
+    assert mse_loss.shape == (1,)
+    assert entropy_loss.shape == (1,)
     
 test_loss_shape()
