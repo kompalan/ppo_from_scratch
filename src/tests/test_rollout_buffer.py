@@ -1,7 +1,6 @@
 import pytest
 import gymnasium as gym
-from src.models.value import ValueEstimator
-from src.models.policy import Policy
+from src.models.agent import Agent
 
 from src.envs.collect_data import collect_rollouts
 
@@ -10,13 +9,15 @@ import torch
 def test_rollout_buffer_shapes():
     STATE_DIM = 8
     ACTION_DIM = 4
-    N_UPDATES = 10
-    N_EPOCHS = 10
-    N_AGENTS = 2 
-    CHECKPOINT_EVERY_N_STEPS = 200
-    REPORT_EVERY_N_STEPS = 10
-    MINIBATCH_SIZE = 64
-    N_TIMESTEPS = MINIBATCH_SIZE * 10
+    N_UPDATES = 1000
+    N_EPOCHS = 4
+    N_AGENTS = 16
+    CHECKPOINT_EVERY_N_STEPS = 1000
+    RECORD_EP_EVERY_N_STEPS = 1000
+    REPORT_EVERY_N_STEPS = 1
+    MINIBATCH_SIZE = 256
+    N_TIMESTEPS = 1024
+    LEARNING_RATE = 1e-4
 
     envs = gym.make_vec(
         "LunarLander-v3", 
@@ -25,11 +26,10 @@ def test_rollout_buffer_shapes():
         vector_kwargs={"autoreset_mode": gym.vector.AutoresetMode.SAME_STEP}
     )
 
-
-    policy = Policy(STATE_DIM, ACTION_DIM)
-    value = ValueEstimator(STATE_DIM)
-
-    states, action_logprobs, rewards, predicted_values, target_values, advantages = collect_rollouts(envs, policy, value, n_timesteps=N_TIMESTEPS)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    agent = Agent(STATE_DIM, ACTION_DIM).to(device)
+    states, actions_taken, action_logprobs, rewards, predicted_values, target_values, advantages = collect_rollouts(envs, agent, state_dim=STATE_DIM, n_timesteps=N_TIMESTEPS)
+    
     B, T, _ = states.shape
     
     print(f"\nState Shape:\t{states.shape}\n",
@@ -40,21 +40,16 @@ def test_rollout_buffer_shapes():
           f"Advantages Shape:\t{advantages.shape}")
     
     for i in range(N_EPOCHS):
-        new_policy = policy(states)
-        new_action_logprobs = torch.amax(torch.log(new_policy), dim=-1, keepdim=True)
-        new_values = value(states)
-        
-        print(f"New Policy Shape:\t{new_policy.shape}")
-        print(f"New Actions Shape:\t{new_action_logprobs.shape}")
-        
         indices = torch.randperm(T)
         for start in range(0, T, MINIBATCH_SIZE):
             mb_idx = indices[start:start+MINIBATCH_SIZE]
-            mb_action_logprobs = action_logprobs[:, mb_idx, :]
-            mb_new_action_logprobs = new_action_logprobs[:, mb_idx, :]
-            mb_new_values = new_values[:, mb_idx, :]
-            mb_target_values = target_values[:, mb_idx, :]
-            mb_advantages =advantages[:, mb_idx, :]
+            
+            mb_actions, mb_new_sampled_actions, _, mb_new_values = agent(states[:, mb_idx, :].squeeze(-1))
+            mb_old_sampled_actions = actions_taken[:, mb_idx]
+            mb_action_logprobs = action_logprobs[:, mb_idx]
+            mb_target_values = target_values[:, mb_idx, :].squeeze(-1)
+            mb_advantages =advantages[:, mb_idx, :].squeeze(-1)
+            mb_new_action_logprobs = mb_actions.log_prob(mb_old_sampled_actions)
     
             print(f"\nMB Action Shape:\t{mb_action_logprobs.shape}\n",
                 f"MB New Action Shape:\t{mb_new_action_logprobs.shape}\n",
