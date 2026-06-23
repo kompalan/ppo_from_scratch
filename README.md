@@ -1,5 +1,3 @@
 # PPO From Scratch
 
-<video controls width="640" src="videos/blended.mp4">
-  Your browser does not support the video tag.
-</video>
+![hi](https://raw.githubusercontent.com/kompalan/ppo_from_scratch/main/videos/blended.mp4)
