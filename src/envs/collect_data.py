@@ -106,11 +106,11 @@ def collect_rollouts(
             
             reward = torch.tensor(reward).to(device)
             if early_exit and (truncated or terminated):
-                print("Early exiting!")
+                # print("Early exiting!")
                 break
             elif any(truncated):
-                print("Truncating!")
-                print(info)
+                # print("Truncating!")
+                # print(info)
                 # final_obs = torch.tensor([float(i) for i in info["final_obs"][-1]]).to(device)
                             
                 final_obs = torch.tensor(

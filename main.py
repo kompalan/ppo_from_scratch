@@ -7,7 +7,7 @@ from src.envs.collect_data import collect_rollouts
 
 import torch
 from torch.optim import AdamW
-from torch.optim.lr_scheduler import LinearLR
+from torch.optim.lr_scheduler import CosineAnnealingLR
 
 from src.metrics.calculate_accuracy import combined_loss
 from src.metrics.record_video import record_episode
@@ -27,6 +27,8 @@ REPORT_EVERY_N_STEPS = 1
 MINIBATCH_SIZE = 256
 N_TIMESTEPS = 1024
 LEARNING_RATE = 1e-4
+MSE_COEF = 0.5
+ENTROPY_COEF = 0.01
 
 wandb.init(project="ppo-lunarlander", config={
     "n_updates": N_UPDATES,
@@ -45,22 +47,28 @@ envs = gym.make_vec(
 )
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-agent = Agent(STATE_DIM, ACTION_DIM).to(device)
+
+agent: Agent = Agent(STATE_DIM, ACTION_DIM).to(device)
+if True:
+    checkpoint = torch.load("checkpoints/checkpoint_BEST_SO_FAR.pt", map_location="cuda")
+    agent.load_state_dict(state_dict=checkpoint["agent_model_state_dict"])
 
 optimizer = AdamW(agent.parameters(), lr=LEARNING_RATE)
 
-# agent_scheduler = LinearLR(
-#     optimizer=optimizer,
-#     start_factor=1.0, end_factor=0.0,
-#     total_iters=N_UPDATES
-# )
+total_steps = N_UPDATES * N_EPOCHS * (N_AGENTS * N_TIMESTEPS // MINIBATCH_SIZE)
+scheduler = CosineAnnealingLR(optimizer, T_max=total_steps, eta_min=1e-6)
 
 step = 0
-
+best_reward = -1e9
 for i in range(N_UPDATES):
     states, actions_taken, action_logprobs, rewards, predicted_values, target_values, advantages = collect_rollouts(envs, agent, state_dim=STATE_DIM, n_timesteps=N_TIMESTEPS)
+    mean_episode_reward = rewards.sum(dim=1).mean().item()
     wandb.log({"reward/mean_episode": rewards.sum(dim=1).mean().item()}, step=step)
     
+    # if mean_episode_reward > best_reward:
+    #     best_reward = mean_episode_reward
+    #     ENTROPY_COEF = max(0.001, ENTROPY_COEF * 0.8)
+        
     B, T, _ = states.shape
     
     # Time to train!
@@ -76,14 +84,15 @@ for i in range(N_UPDATES):
             mb_advantages =advantages[:, mb_idx, :].squeeze(-1)
             mb_new_action_logprobs = mb_actions.log_prob(mb_old_sampled_actions)
 
-            # print(f"Advantages mean: {mb_advantages.mean()}. Advantages STD: {mb_advantages.std()}")
             mb_advantages_normalized = (mb_advantages - mb_advantages.mean()) / (mb_advantages.std() + 1e-8)
             clip_loss, mse_loss, entropy_loss = combined_loss(
                 policy_new=mb_new_action_logprobs,
                 policy_old=mb_action_logprobs,
                 predicted_values=mb_new_values.squeeze(-1),
                 target_values=mb_target_values,
-                advantages=mb_advantages_normalized
+                advantages=mb_advantages_normalized,
+                c_1 = MSE_COEF,
+                c_2 = ENTROPY_COEF
             )
             
             loss = clip_loss + mse_loss + entropy_loss
@@ -92,6 +101,7 @@ for i in range(N_UPDATES):
             loss.backward()
             torch.nn.utils.clip_grad_norm_(agent.parameters(), max_norm=0.5)
             optimizer.step()
+            scheduler.step()
             
             if step % REPORT_EVERY_N_STEPS == 0:
                 wandb.log({
@@ -101,7 +111,8 @@ for i in range(N_UPDATES):
                     "loss/total": loss.item(),
                     "advantages/mean": mb_advantages.mean().item(),
                     "advantages/std": mb_advantages.std().item(),
-                    "lr": LEARNING_RATE,
+                    "lr": scheduler.get_last_lr()[-1],
+                    "loss/entropy_coef": ENTROPY_COEF,
                 }, step=step)
                 
             if step % RECORD_EP_EVERY_N_STEPS == 0:
@@ -117,10 +128,11 @@ for i in range(N_UPDATES):
                 }, f'checkpoints/checkpoint_{step}.pt')
             
             step += 1
-        
+
+    
 torch.save({
     'agent_model_state_dict': agent.state_dict()
-}, f'checkpoints/checkpoint_FINAL.pt')
+}, f'checkpoints/checkpoint_FINAL_FINETUNED_3.pt')
 
 envs.close()
 wandb.finish()

@@ -34,7 +34,7 @@ def combined_loss(
     predicted_values: torch.Tensor, 
     target_values:    torch.Tensor, 
     advantages:       torch.Tensor, 
-    epsilon:          float = 0.1,
+    epsilon:          float = 0.2,
     c_1:              float = 0.5,
     c_2:              float = 0.01
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
