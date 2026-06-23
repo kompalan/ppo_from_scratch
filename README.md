@@ -1,3 +1,3 @@
 # PPO From Scratch
 
-![hi](https://raw.githubusercontent.com/kompalan/ppo_from_scratch/main/videos/blended.mp4)
+![hi](https://github.com/kompalan/ppo_from_scratch/raw/refs/heads/main/videos/blended.mp4)
