@@ -21,7 +21,7 @@ def test_simple():
     A_0 = (R[0] + gamma * V[1] - V[0]) + (gamma * lmbda) * A_1
     
     expected = torch.tensor([A_0, A_1, A_2, A_3]).reshape(1, 4, 1)
-    actual = collect_advantages(rewards, predicted_values, gamma=gamma, lmbda=lmbda)
+    actual = collect_advantages(rewards, predicted_values, torch.zeros_like(predicted_values), predicted_values[:, -1], gamma=gamma, lmbda=lmbda)
     torch.testing.assert_close(actual, expected)
     
     

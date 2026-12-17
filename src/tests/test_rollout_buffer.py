@@ -27,7 +27,7 @@ def test_rollout_buffer_shapes():
     )
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    agent = Agent(STATE_DIM, ACTION_DIM).to(device)
+    agent = Agent(STATE_DIM, ACTION_DIM, device).to(device)
     states, actions_taken, action_logprobs, rewards, predicted_values, target_values, advantages = collect_rollouts(envs, agent, state_dim=STATE_DIM, n_timesteps=N_TIMESTEPS)
     
     B, T, _ = states.shape

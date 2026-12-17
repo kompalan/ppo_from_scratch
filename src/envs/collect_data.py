@@ -5,31 +5,44 @@ from torch import nn
 from typing import Any
 import numpy as np
 
-def collect_target_values(rewards: torch.Tensor, gamma=0.99, final_value=None) -> torch.Tensor:
-    returns = torch.zeros_like(rewards)
-    _, T, _ = rewards.shape
-    returns[:, -1] = rewards[:, -1]
+import wandb
+
+# def collect_target_values(
+#         rewards: torch.Tensor, 
+#         final_value: torch.Tensor,
+#         gamma=0.99) -> torch.Tensor:
+#     returns = torch.zeros_like(rewards)
+#     _, T, _ = rewards.shape
+#     returns[:, -1] = rewards[:, -1]
     
-    for i in range(T-2, -1, -1):
-        returns[:, i] = rewards[:, i] + gamma * returns[:, i+1]
+#     for i in range(T-2, -1, -1):
+#         returns[:, i] = rewards[:, i] + gamma * returns[:, i+1]
     
-    return returns.reshape_as(rewards)
+#     return returns.reshape_as(rewards)
     
-def collect_advantages(rewards: torch.Tensor, predicted_values: torch.Tensor, gamma: float=0.99, lmbda: float=1.0, final_value=None) -> torch.Tensor:
-    # print(predicted_values)
+def collect_advantages(
+        rewards: torch.Tensor, 
+        predicted_values: torch.Tensor, 
+        dones: torch.Tensor, 
+        final_value: torch.Tensor, 
+        gamma: float=0.99, 
+        lmbda: float=1.0
+) -> torch.Tensor:
     _, T, _ = rewards.shape
     advantages = torch.zeros_like(rewards)
     
-    if final_value is not None:
-        advantages[:, -1] = rewards[:, -1] + (gamma * final_value) - predicted_values[:, -1]
-    else:
-        advantages[:, -1] = rewards[:, -1] - predicted_values[:, -1]
-    
     next_adv = advantages[:, -1]
-    
-    for i in range(T-2, -1, -1):
-        delta = rewards[:, i] + (gamma) * predicted_values[:, i+1] - predicted_values[:, i]
-        next_adv = delta + (gamma*lmbda) * next_adv
+
+    for i in reversed(range(T)):
+        next_v: torch.Tensor
+        if i == T-1:
+            next_v = final_value
+        else:
+            next_v = predicted_values[:, i+1]
+
+        not_done = (1 - dones[:, i])
+        delta = rewards[:, i] + gamma * next_v * not_done - predicted_values[:, i]
+        next_adv = delta + gamma * lmbda * not_done * next_adv
         advantages[:, i] = next_adv
     
     return advantages.reshape_as(rewards)
@@ -41,6 +54,7 @@ def collect_rollouts(
     n_timesteps: int = 200,
     state_dim: int = 8,
     early_exit: bool = False,
+    step=0,
     device: torch.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 ):
     """
@@ -79,15 +93,18 @@ def collect_rollouts(
     rewards = []
     predicted_values = []
     terminated = []
-    
+    dones = []
+    episode_returns = []
+
+    agent.eval()
     with torch.no_grad():
         state, info = envs.reset()
 
         for _ in range(n_timesteps):
-            state = torch.tensor(state).to(device)
+            state = torch.tensor(state, dtype=torch.float32).to(device)
             observations.append(state)
             
-            _, sampled_actions, log_probs, return_estimate = agent(state)
+            _, sampled_actions, log_probs, return_estimate, _ = agent(state)
             
             sampled_actions = sampled_actions.detach()
             log_probs = log_probs.detach()
@@ -104,34 +121,38 @@ def collect_rollouts(
                 sampled_actions.detach().cpu().numpy()
             )
             
-            reward = torch.tensor(reward).to(device)
-            if early_exit and (truncated or terminated):
-                # print("Early exiting!")
+            reward = torch.tensor(reward, dtype=torch.float32).to(device)[:, torch.newaxis]
+            if early_exit and (any(truncated) or any(terminated)):
                 break
             elif any(truncated):
-                # print("Truncating!")
-                # print(info)
-                # final_obs = torch.tensor([float(i) for i in info["final_obs"][-1]]).to(device)
-                            
                 final_obs = torch.tensor(
-                    np.array([info["final_obs"][i] if truncated[i] else np.zeros(state_dim)
-                            for i in range(len(truncated))]),
+                    np.array([
+                        info["final_obs"][i] if truncated[i] 
+                        else np.zeros(state_dim)
+                        for i in range(len(truncated))
+                    ]),
                     dtype=torch.float32
                 ).to(device)
 
-                _, _, _, final_return_estimate = agent(final_obs)
-                truncated_mask = torch.tensor(truncated, dtype=torch.float32).to(device)
-                
-                
-                print(reward.shape, final_return_estimate.shape, truncated_mask.shape)
-                reward += discount_factor * final_return_estimate.squeeze(-1).detach() * truncated_mask
-                
+                _, _, _, final_return_estimate, _ = agent(final_obs)
+                truncated_mask = torch.tensor(truncated, dtype=torch.float32).to(device)[:, np.newaxis]
+                reward += discount_factor * final_return_estimate.detach() * truncated_mask
+            elif any(terminated):
+                # print(terminated)
+                pass
+
+            if "episode" in info:
+                finished = info["_episode"]                      # bool mask of envs that just ended
+                episode_returns.extend(info["episode"]["r"][finished].tolist())
+
+            
+            dones.append(torch.tensor(terminated | truncated, dtype=torch.float32, device=device)[:, torch.newaxis])
             state = new_state
-            rewards.append(reward.unsqueeze(0).T)
+            rewards.append(reward)
 
         final_value = None
-        with torch.no_grad():
-            _, _, _, final_value = agent(torch.tensor(state).to(device))  # state here is the last observed state
+        # with torch.no_grad():
+        _, _, _, final_value, _ = agent(torch.tensor(state, dtype=torch.float32).to(device))  # state here is the last observed state
 
 
         # Stack list of rewards, actions, and observations to make a
@@ -142,11 +163,31 @@ def collect_rollouts(
         action_logprobs = torch.stack(action_logprobs, dim=1) # shape (batch, n_timesteps, 1)
         observations = torch.stack(observations, dim=1) # shape (batch, n_timesteps, state_dim)
         predicted_values = torch.stack(predicted_values, dim=1) # shape (batch, n_timesteps, 1)
+        dones = torch.stack(dones, dim=1) # shape (batch, n_timesteps, 1)
 
-        advantages = collect_advantages(rewards, predicted_values, gamma=discount_factor, lmbda=0.99, final_value=final_value).detach()
-        
+        if episode_returns:
+            wandb.log({"reward/episodic_return": np.mean(episode_returns)}, step=step)
+
+        advantages = collect_advantages(
+            rewards, 
+            predicted_values, 
+            dones, 
+            final_value, 
+            gamma=discount_factor, 
+            lmbda=0.99
+        ).detach()
         
         target_values = (advantages + predicted_values).detach()
+
+    agent.train()
     
     # Give back 5 tensors containing information about the policy acting in the current environment.
-    return observations.detach(), actions_taken.detach(), action_logprobs.detach(), rewards.detach(), predicted_values.detach(), target_values.detach(), advantages.detach()
+    return (
+        observations.detach(), 
+        actions_taken.detach(), 
+        action_logprobs.detach(), 
+        rewards.detach(), 
+        predicted_values.detach(), 
+        target_values.detach(), 
+        advantages.detach()
+    )

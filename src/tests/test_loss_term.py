@@ -28,7 +28,7 @@ def test_loss_shape():
     )
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    agent = Agent(STATE_DIM, ACTION_DIM).to(device)
+    agent = Agent(STATE_DIM, ACTION_DIM, device).to(device)
     states, actions_taken, action_logprobs, rewards, predicted_values, target_values, advantages = collect_rollouts(envs, agent, state_dim=STATE_DIM, n_timesteps=N_TIMESTEPS)
     
     clip_loss, mse_loss, entropy_loss = combined_loss(policy_new=action_logprobs, policy_old=action_logprobs, predicted_values=predicted_values, target_values=target_values, advantages=advantages)
