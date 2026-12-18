@@ -31,7 +31,7 @@ N_TIMESTEPS = 1024
 LEARNING_RATE = 2.5e-4
 MSE_COEF = 0.5
 ENTROPY_COEF = 0.01
-FROM_STARTING_PT = "checkpoints/model.pt"
+FROM_STARTING_PT = "" # "checkpoints/model.pt"
 
 def train():
     wandb.init(project="ppo-lunarlander", mode="online", config={
