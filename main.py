@@ -31,6 +31,7 @@ N_TIMESTEPS = 1024
 LEARNING_RATE = 2.5e-4
 MSE_COEF = 0.5
 ENTROPY_COEF = 0.01
+FROM_STARTING_PT = "checkpoints/model.pt"
 
 def train():
     wandb.init(project="ppo-lunarlander", mode="online", config={
@@ -40,6 +41,7 @@ def train():
         "minibatch_size": MINIBATCH_SIZE,
         "n_timesteps": N_TIMESTEPS,
         "lr": LEARNING_RATE,
+        "from_starting_pt": FROM_STARTING_PT
     })
 
     envs = gym.make_vec(
@@ -61,6 +63,12 @@ def train():
     print(f"Using device: {device}")
 
     agent: Agent = Agent(STATE_DIM, ACTION_DIM, device).to(device)
+
+    if FROM_STARTING_PT:
+        print(f"Loading existing checkpoint: {FROM_STARTING_PT}")
+        checkpoint = torch.load(FROM_STARTING_PT, map_location=device)
+        agent.load_state_dict(state_dict=checkpoint["agent_model_state_dict"])
+
     optimizer = AdamW(agent.parameters(), lr=LEARNING_RATE, eps=10e-5)
     total_steps = N_UPDATES * N_EPOCHS * (N_AGENTS * N_TIMESTEPS // MINIBATCH_SIZE)
     print(f"Total Training Steps: {total_steps}")
