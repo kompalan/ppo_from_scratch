@@ -1,7 +1,7 @@
 # PPO From Scratch
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/f1f461fb-b09e-4e92-a7ab-204219f001ec" alt="hi" width="600" height="400">
+  <img src="https://github.com/user-attachments/assets/4014fb78-a1b3-476a-9d16-83d68255ec6c" alt="hi" width="600" height="400">
 </p>
 
 ### Overview
