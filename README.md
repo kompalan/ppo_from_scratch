@@ -49,7 +49,7 @@ In addition, I've included some of my own implementation details/common mistakes
 
 ### Pitfalls
 --- 
-1. **The $\theta_new$ term in the log-ratio needs to be the log-probability of the _old_ actions evaluated under the _new_ policy distribution.**
+1. **The $\theta_{new}$ term in the log-ratio needs to be the log-probability of the _old_ actions evaluated under the _new_ policy distribution.**
 
 This can be easy to miss, and an annoying mistake I ran into. I had code like this:
 
